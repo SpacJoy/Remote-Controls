@@ -34,7 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static bool create_process_ex(const wchar_t *exe, const wchar_t *args, bool hideWindow, bool newConsole, bool newProcessGroup, DWORD *outPid);
+static bool create_process_ex(const wchar_t *exe, const wchar_t *args, const wchar_t *workDir, bool hideWindow, bool newConsole, bool newProcessGroup, DWORD *outPid);
 static bool create_process_capture_output(const wchar_t *exe,
                                           const wchar_t *args,
                                           DWORD timeoutMs,
@@ -728,6 +728,52 @@ static const char *file_ext_lower(const char *path)
     return dot;
 }
 
+/*
+ * 从完整路径推导“所在目录”（宽字符串，malloc 分配，调用方 free）。
+ *
+ * 用途：作为 ShellExecuteW / CreateProcessW 的 lpDirectory，避免子进程继承
+ * RC-main 的工作目录。部分程序按相对路径加载自身资源（例如 Sunshine 会去找
+ * assets/shaders 下的着色器文件），工作目录不对会直接报“找不到路径”。
+ *
+ * 约定：
+ * - 路径中不含目录分隔符（如 notepad.exe）时返回 NULL，交给系统按默认目录解析；
+ * - 目录不存在时返回 NULL（传无效 lpDirectory 会让启动直接失败）。
+ */
+static wchar_t *path_dir_wide_alloc(const wchar_t *path)
+{
+    if (!path || !*path)
+        return NULL;
+
+    const wchar_t *lastSep = NULL;
+    for (const wchar_t *p = path; *p; ++p)
+    {
+        if (*p == L'\\' || *p == L'/')
+            lastSep = p;
+    }
+    if (!lastSep || lastSep == path)
+        return NULL;
+
+    size_t len = (size_t)(lastSep - path);
+    // 根目录（C:\x.exe）要保留分隔符：只切到 "C:" 会按驱动器当前目录解析。
+    if (len == 2 && path[1] == L':')
+        len += 1;
+
+    wchar_t *dir = (wchar_t *)malloc((len + 1) * sizeof(wchar_t));
+    if (!dir)
+        return NULL;
+    for (size_t i = 0; i < len; i++)
+        dir[i] = path[i];
+    dir[len] = 0;
+
+    DWORD attr = GetFileAttributesW(dir);
+    if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        free(dir);
+        return NULL;
+    }
+    return dir;
+}
+
 bool RC_ActionRunProgramUtf8(const char *pathUtf8)
 {
     /*
@@ -738,6 +784,7 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
      * - .ps1：用 powershell.exe -File 启动（隐藏窗口）。
      * - .bat/.cmd：用 cmd.exe /c 启动（隐藏窗口）。
      * - 其它：优先 ShellExecuteW("open")，失败则回退 CreateProcessW。
+     * - 工作目录统一取目标文件所在目录（子进程不再继承 RC-main 的 cwd）。
      *
      * 返回值：
      * - true：启动动作已成功发起（不代表子进程最终执行一定成功）。
@@ -795,7 +842,9 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
             return false;
         }
         DWORD pid = 0;
-        ok = create_process_ex(L"powershell.exe", args, true, false, false, &pid);
+        wchar_t *wdir = path_dir_wide_alloc(wpath);
+        ok = create_process_ex(L"powershell.exe", args, wdir, true, false, false, &pid);
+        free(wdir);
     }
     else if (_stricmp(ext, ".bat") == 0 || _stricmp(ext, ".cmd") == 0)
     {
@@ -808,11 +857,16 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
             return false;
         }
         DWORD pid = 0;
-        ok = create_process_ex(L"cmd.exe", args, true, false, false, &pid);
+        wchar_t *wdir = path_dir_wide_alloc(wpath);
+        ok = create_process_ex(L"cmd.exe", args, wdir, true, false, false, &pid);
+        free(wdir);
     }
     else
     {
-        HINSTANCE h = ShellExecuteW(NULL, L"open", wpath, NULL, NULL, SW_SHOWNORMAL);
+        // 工作目录取目标程序所在目录：部分程序靠相对路径加载自身资源。
+        wchar_t *wdir = path_dir_wide_alloc(wpath);
+
+        HINSTANCE h = ShellExecuteW(NULL, L"open", wpath, NULL, wdir, SW_SHOWNORMAL);
         ok = ((INT_PTR)h > 32);
         if (!ok)
         {
@@ -826,7 +880,7 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
             wchar_t *cmdline = _wcsdup(wpath);
             if (cmdline)
             {
-                ok = !!CreateProcessW(NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+                ok = !!CreateProcessW(NULL, cmdline, NULL, NULL, FALSE, 0, NULL, wdir, &si, &pi);
                 free(cmdline);
             }
             if (pi.hThread)
@@ -834,6 +888,17 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
             if (pi.hProcess)
                 CloseHandle(pi.hProcess);
         }
+
+        if (!ok)
+        {
+            char *pathLog = RC_WideToUtf8Alloc(wpath);
+            char *dirLog = wdir ? RC_WideToUtf8Alloc(wdir) : NULL;
+            RC_LogError("启动程序失败 (exe=%s, dir=%s)", pathLog ? pathLog : "", dirLog ? dirLog : "(默认)");
+            free(pathLog);
+            free(dirLog);
+        }
+
+        free(wdir);
     }
 
     free(wpath);
@@ -858,7 +923,7 @@ bool RC_ActionRunProgramUtf8(const char *pathUtf8)
  * - 后台执行 cmd.exe /c、powershell.exe 等。
  * - 为“中断（CTRL_BREAK）”类动作准备进程组语义。
  */
-static bool create_process_ex(const wchar_t *exe, const wchar_t *args, bool hideWindow, bool newConsole, bool newProcessGroup, DWORD *outPid)
+static bool create_process_ex(const wchar_t *exe, const wchar_t *args, const wchar_t *workDir, bool hideWindow, bool newConsole, bool newProcessGroup, DWORD *outPid)
 {
     if (outPid)
         *outPid = 0;
@@ -908,7 +973,7 @@ static bool create_process_ex(const wchar_t *exe, const wchar_t *args, bool hide
     if (!mutableCmd)
         return false;
 
-    BOOL ok = CreateProcessW(NULL, mutableCmd, NULL, NULL, FALSE, flags, NULL, NULL, &si, &pi);
+    BOOL ok = CreateProcessW(NULL, mutableCmd, NULL, NULL, FALSE, flags, NULL, workDir, &si, &pi);
     DWORD err = ok ? 0 : GetLastError();
     free(mutableCmd);
 
@@ -1524,7 +1589,7 @@ bool RC_ActionRunPowershellCommandUtf8(const char *commandUtf8, bool hideWindow,
     bool newConsole = !hideWindow;
 
     DWORD pid = 0;
-    bool ok = create_process_ex(L"powershell.exe", args, hideWindow, newConsole, true, &pid);
+    bool ok = create_process_ex(L"powershell.exe", args, NULL, hideWindow, newConsole, true, &pid);
     if (ok)
     {
         RC_LogInfo("PowerShell 已启动 (pid=%lu)", (unsigned long)pid);
@@ -1644,7 +1709,7 @@ bool RC_ActionRunPowershellCommandUtf8Ex(const char *commandUtf8, bool hideWindo
     bool newConsole = !hideWindow;
 
     DWORD pid = 0;
-    bool ok = create_process_ex(L"powershell.exe", args, hideWindow, newConsole, true, &pid);
+    bool ok = create_process_ex(L"powershell.exe", args, NULL, hideWindow, newConsole, true, &pid);
     if (outPid)
         *outPid = (unsigned long)pid;
     
@@ -1701,7 +1766,7 @@ bool RC_ActionKillByPathUtf8(const char *pathUtf8)
     wchar_t args[512];
     _snwprintf(args, (int)(sizeof(args) / sizeof(args[0])), L"/F /IM \"%s\"", wbase);
     DWORD pid = 0;
-    bool ok = create_process_ex(L"taskkill.exe", args, true, false, false, &pid);
+    bool ok = create_process_ex(L"taskkill.exe", args, NULL, true, false, false, &pid);
     RC_LogInfo("taskkill 已启动 (pid=%lu) 目标=%s", (unsigned long)pid, base);
 
     free(wbase);
@@ -1722,7 +1787,7 @@ static bool run_sc_command(const wchar_t *verb, const wchar_t *service)
     wchar_t args[512];
     _snwprintf(args, (int)(sizeof(args) / sizeof(args[0])), L"%s \"%s\"", verb, service);
     DWORD pid = 0;
-    return create_process_ex(L"sc.exe", args, true, false, false, &pid);
+    return create_process_ex(L"sc.exe", args, NULL, true, false, false, &pid);
 }
 
 bool RC_ActionTaskkillPidTree(unsigned long pid)
