@@ -49,8 +49,6 @@
 - 命令：默认显示 PowerShell 测试按钮；打开与关闭各自支持预设，中断(`CTRL+BREAK`)为默认关闭方式，切换到自定义时可测试代码片段。支持 `{value}` 占位符，命令可由 `on#/off#数字` 注入参数；范围默认 0-100，可在 `config.toml` 中用 `commandN_value_min/value_max` 自定义；越界时主程序会告警并钳制到范围内，GUI 测试会提示范围并要求输入合法值。
 - 按键(Hotkey)：可录制或手动输入键盘组合，支持设置按键类型（不执行/键盘组合）和字符间隔，保存时会提示全角字符风险。
 
-## [图文教程（宝宝巴士版）](https://blog.spacjoy.top/posts/remote-control-tutorial)
-
 ## [详细教程](https://github.com/SpacJoy/Remote-Controls/blob/main/md/Detailed-introduction.md)
 
 ## 项目结构
