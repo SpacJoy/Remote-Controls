@@ -305,7 +305,8 @@ if ($PahoLinkModeResolved -eq 'static') {
     $linkArgs += @('-lssl', '-lcrypto')
     $linkArgs += @('-Wl,-Bdynamic')
   }
-  $linkArgs += @('-lws2_32','-lcrypt32','-lrpcrt4','-ladvapi32')
+  # OpenSSL 的 libcrypto 在 UCRT64 构建下需要 BCryptGenRandom（bcrypt），补上 -lbcrypt。
+  $linkArgs += @('-lws2_32','-lcrypt32','-lrpcrt4','-ladvapi32','-lbcrypt')
 } else {
   $linkArgs += @('-lws2_32')
 }
