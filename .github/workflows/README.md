@@ -57,9 +57,9 @@ git push origin Vx.y.z
 ## 🔧 构建环境
 
 -   **操作系统**: Windows (windows-latest)
--   **Python 版本**: 3.12.x
--   **打包工具**: PyInstaller
--   **依赖管理**: 虚拟环境 + requirements.txt
+-   **版本同步**: 由 `installer/build_installer.ps1` 内置的 PowerShell 逻辑完成，无需 Python
+-   **.NET SDK**: 10.0.x（用于发布新版 WPF GUI，win-x64 自包含单文件）
+-   **打包工具**: Inno Setup 6
 
 ## ⚡ 快速测试
 
@@ -77,8 +77,7 @@ git push origin :refs/tags/Vx.y.z-test
 
 1. **标签格式**: 必须以 `V` 开头（如 V3.0.0）
 	- 以 `-test` (或 `-test1`, `-test2` 等) 结尾的标签或 **`dev` 分支的自动构建** 会发布为 GitHub **预发布（prerelease）**
-2. **版本文件**: 构建前会通过 `installer/update_version.py` 写入/更新版本文件（以及构建所需的临时版本文件）
-3. **CI 自检**: `ci.yml` 会做最小自检（`compileall` + `pip check` + 关键依赖导入 + `update_version.py` 试跑）
+2. **版本文件**: 打包脚本 `installer/build_installer.ps1` 会用内置 PowerShell 逻辑写入/更新版本文件（`src/python/version_info.py`、`version.txt`、新版 GUI 的 csproj 与窗口显示版本），不再需要 Python
 4. **权限要求**: 需要仓库的 push 权限来创建 Release
 
 ## 🛠️ 故障排除
@@ -88,8 +87,8 @@ git push origin :refs/tags/Vx.y.z-test
 -   检查依赖是否正确安装
 -   查看构建日志中的错误信息
 
-优先查看工作流里输出的 `logs/*.log`（例如 `build_main.log` / `pyinstaller.log` / `inno_setup.log`）。
--   确认 Python 版本兼容性
+优先查看工作流里输出的 `logs/*.log`（例如 `build_main.log` / `dotnet_publish.log` / `inno_setup.log`）。
+-   确认已安装 .NET 10 SDK（用于发布新版 GUI）
 
 ### 发布失败
 

@@ -21,6 +21,7 @@ htmlcov/
 build/
 dist/
 bin/
+obj/
 installer/build/
 installer/dist/
 installer/EXE/

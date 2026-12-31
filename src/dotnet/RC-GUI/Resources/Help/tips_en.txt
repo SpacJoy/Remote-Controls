@@ -1,0 +1,46 @@
+
+【Usage & Tips】
+Logging:
+    For troubleshooting, provide log files under 'logs/*.log'.
+
+Updates:
+    Check for the latest version via the system tray menu. Unrecognized versions display 'VUnknown Version' with an upgrade prompt.
+
+Privileges:
+    Certain features (Service Management, Brightness Control, Task Scheduling) require Administrator access.
+    Request admin rights from the GUI with one click; the program will restart with elevated privileges.
+
+Configuration:
+    V3.3.0+ supports config hot-reload: after editing and saving config.toml, the main program automatically reloads without restart.
+    Saving from the GUI also triggers automatic reload in the main program.
+    If hot-reload fails, a tray notification will appear.
+
+Auto-Start:
+    GUI provides one-click setup/removal of auto-start (creates/deletes scheduled tasks).
+    Mode 1: Run at user logon (suitable when you only need the program after login).
+    Mode 2: Run at system startup as SYSTEM (suitable for early start; media control may require tray to restart main after login).
+    Reconfigure tasks after moving EXE files.
+
+Tray Management:
+    RC-tray.exe manages the main program: start/restart/stop, shows privilege and run mode.
+    If the standalone tray is not running, the main program enables its built-in tray.
+    Click the tray icon to quickly open the configuration GUI.
+
+Instance Management:
+    The application uses mutexes to prevent multiple instances. In script mode, configure behavior for existing processes (Kill/Ignore/Exit).
+
+【FAQ】
+MQTT connection fails / frequent reconnects:
+    Verify broker/port are reachable and auth mode matches. If the server only provides TLS (8883), set mqtt_tls = 1.
+
+Hibernate/Sleep unavailable:
+    Run as admin: powercfg /hibernate on
+
+Service theme cannot start/stop:
+    Service control requires admin privileges. Run the tray/main program as admin.
+
+PowerShell scripts won't execute:
+    Set execution policy: Set-ExecutionPolicy RemoteSigned
+
+Cannot find config/logs:
+    Config: config.toml in the program directory. Logs: logs/ directory.

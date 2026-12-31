@@ -4,6 +4,27 @@
 
 ***
 
+# V4.0.0 (2027-01-01)
+
+**配置界面主用版本切换为全新的 .NET (WPF) GUI**\
+Full Changelog (相对于 3.4.7): [https://github.com/SpacJoy/Remote-Controls/compare/V3.4.7...V4.0.0](https://github.com/SpacJoy/Remote-Controls/compare/V3.4.7...V4.0.0)
+
+## 🖥️ 新版 .NET GUI
+
+- **配置界面重写**：主用 GUI 切换为基于 .NET 10 + WPF 的全新实现（`src/dotnet/RC-GUI/`），替代原有的 Python Tkinter 界面；发布产物仍为 `RC-GUI.exe`，主程序、托盘与安装器无需改动即可正常启动它。
+- **界面与交互**：系统配置、MQTT 认证配置、内置主题与自定义主题管理等界面重新布局；深浅色配色跟随 Windows 系统的“应用模式”自动切换；保留简体中文与英文界面。
+- **功能覆盖**：系统配置（网站/端口/认证模式/test 模式/通知/语言）、MQTT 认证与 TLS/SSL 配置、内置主题启用与内置主题设置、亮度控制设置、自定义主题（程序/脚本、服务、命令、按键）的新增/修改/删除、主题详情、按键录制、自动提权与开机自启/任务计划设置。
+- **自定义主题列表刷新**：主题配置中的“刷新”按钮（重新加载配置文件中的自定义主题列表）移动到自定义主题列表正下方。
+
+## 📦 构建与打包
+
+- **新版 GUI 发布**：打包脚本改用 `dotnet publish` 发布新版 GUI（win-x64 自包含单文件，无需用户预装 .NET 运行时），输出 `installer/dist/RC-GUI.exe`，语言资源随发布产物一起安装。
+- **移除旧 GUI 打包流程**：不再检查/安装 Python 依赖，不再运行 PyInstaller；GitHub Actions 增加 `.NET 10 SDK` 环境配置，移除 `setup-python`、虚拟环境与旧依赖检查步骤；旧版 Python GUI 源码（`src/python/`）保留，但不再参与编译打包。
+- **无 Python 版本同步**：版本号同步改由 `installer/build_installer.ps1` 内置的 PowerShell 逻辑完成，统一更新 `version_info.py`、`version.txt`、新版 GUI 的 csproj 与窗口显示版本。
+- **文档同步**：更新 README、工作流说明、版本指南与代码 Wiki 中的构建流程描述。
+
+***
+
 # V3.4.7 (2026-08-15)
 
 **修复计算机关闭延迟默认值不合理的问题**\

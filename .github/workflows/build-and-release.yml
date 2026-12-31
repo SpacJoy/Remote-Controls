@@ -27,10 +27,7 @@ on:
                 type: boolean
 
 env:
-    PYTHON_VERSION: "3.14.2"
-    # 设置UTF-8编码以正确处理中文字符
-    PYTHONIOENCODING: "utf-8"
-    PYTHONUTF8: "1"
+    DOTNET_VERSION: "10.0.x"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -60,8 +57,6 @@ jobs:
               id: version
               shell: pwsh
               env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
                   GH_TOKEN: ${{ github.token }}
               run: |
                   # 设置PowerShell输出编码为UTF-8
@@ -103,7 +98,7 @@ jobs:
                   if ("${{ github.event_name }}" -eq "push" -and "${{ github.ref_type }}" -eq "tag") {
                     $tagName = "${{ github.ref_name }}"
                     $isTagPush = $true
-                    
+
                     # 需求 2：如果 dev 分支推送的标签不带 test，则强制加上
                     $onDev = $false
                     try {
@@ -119,7 +114,7 @@ jobs:
                       $oldTagName = $tagName
                       $baseTagName = $tagName
                       $targetTag = "$baseTagName-test"
-                      
+
                       # 检查远程是否存在该标签，如果存在则递增后缀
                       # 使用 git ls-remote 检查远程标签最准确
                       $suffix = 1
@@ -130,7 +125,7 @@ jobs:
                         $suffix++
                         $targetTag = "$baseTagName-test$suffix"
                       }
-                      
+
                       $tagName = $targetTag
                       $shouldRenameTag = "true"
                       echo "检测到在 dev 分支推送了正式标签，将重命名标签 (从 $oldTagName 到 $tagName)"
@@ -145,7 +140,7 @@ jobs:
                   } else {
                     $tagName = "Build-${{ github.ref_name }}"
                     $isTagPush = $false
-                    
+
                     # 需求 1：如果当前 commit 已有版本标签，则跳过 dev 分支触发的构建
                     if ("${{ github.ref_name }}" -eq "dev") {
                       $tags = git tag --points-at HEAD
@@ -169,7 +164,7 @@ jobs:
                         # 去掉 V 前缀和 -test 等后缀
                         $baseVersion = ($latestTag -replace '^V', '') -replace '-.*$', ''
                         $parts = $baseVersion.Split('.')
-                        
+
                         # 需求 3：除了参考标签，还要参考最近的 Actions 运行记录来决定 build 号
                         $tagDate = git log -1 --format=%aI $latestTag
                         $runCount = 0
@@ -187,7 +182,7 @@ jobs:
                             }
                             # 打印调试信息
                             $filteredRuns | ForEach-Object { echo "计入统计的历史任务: ID=$($_.databaseId), Title=$($_.displayTitle)" }
-                            
+
                             $runCount = $filteredRuns.Count
                             echo "自标签 $latestTag ($tagDate) 以来，检测到 $runCount 次有效的成功 dev 运行记录"
                           } else {
@@ -201,7 +196,7 @@ jobs:
                           $major = $parts[0]
                           $minor = $parts[1]
                           $patch = $parts[2]
-                          
+
                           if ($parts.Length -eq 3) {
                             # 1.0.0 -> 1.0.0.(runCount + 1)
                             $buildVersion = "$major.$minor.$patch.$($runCount + 1)"
@@ -275,18 +270,18 @@ jobs:
                   $oldTag = "${{ needs.prepare.outputs.old_tag_name }}"
                   $newTag = "${{ needs.prepare.outputs.tag_name }}"
                   echo "检测到 dev 分支推送了正式标签，执行重命名: $oldTag -> $newTag"
-                  
+
                   # 配置 git 身份
                   git config user.name "github-actions[bot]"
                   git config user.email "github-actions[bot]@users.noreply.github.com"
-                  
+
                   # 创建新本地标签指向当前 commit
                   git tag $newTag HEAD
                   # 推送新标签
                   git push origin $newTag
                   # 删除远程旧标签
                   git push origin :refs/tags/$oldTag
-                  
+
                   echo "✅ 标签重命名完成: 远程已删除 $oldTag，已新增 $newTag"
 
             - name: Set up MSYS2 (MinGW-w64)
@@ -320,146 +315,28 @@ jobs:
                   }
                   $pahoRoot = Join-Path $msys2Location "mingw64"
                   Add-Content -Path $env:GITHUB_ENV -Value "PAHO_MQTT_C_ROOT=$pahoRoot"
-              
+
             - name: Install Inno Setup 6
               shell: pwsh
               run: |
                 choco install innosetup -y --no-progress
 
-            - name: Set up Python
-              uses: actions/setup-python@v5.4.0
+            - name: Set up .NET SDK
+              uses: actions/setup-dotnet@v4.3.0
               with:
-                  python-version: ${{ env.PYTHON_VERSION }}
-                  cache: "pip"
+                  dotnet-version: ${{ env.DOTNET_VERSION }}
 
-            - name: Create virtual environment
+            - name: Build binaries and installer
               shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
               run: |
                   # 设置PowerShell输出编码为UTF-8
                   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
                   $PSDefaultParameterValues['*:Encoding'] = 'utf8'
 
-                  python -m venv .venv
-                  .\.venv\Scripts\Activate.ps1
-                  python -m pip install --upgrade pip setuptools wheel
-
-            - name: Install dependencies
-              shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
-              run: |
-                  # 设置PowerShell输出编码为UTF-8
-                  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-                  $PSDefaultParameterValues['*:Encoding'] = 'utf8'
-
-                  .\.venv\Scripts\Activate.ps1
-
-                  echo "=== 安装主要依赖 ==="
-                  pip install -r requirements.txt
-
-                  # 验证关键依赖是否正确安装
-                  echo "=== 验证依赖安装 ==="
-                  python -c "import win32com.client; print('pywin32: OK')"
-                  python -c "import tkinter; print('tkinter: OK')"
-                  python -c "import psutil; print('psutil: OK')"
-                  python -c "import wmi; print('wmi: OK')"
-                  python -c "import PyInstaller; print('pyinstaller: OK')"
-                  python -c "import tomli_w; print('tomli_w: OK')"
-
-                  echo "=== 已安装的包 ==="
-                  pip list | Select-String -Pattern "pyinstaller|pywin32|psutil|wmi|tomli_w"
-
-            - name: Update version files
-              if: ${{ github.event.inputs.update_version_files == 'true' || github.event_name == 'push' }}
-              shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
-                  LC_ALL: en_US.UTF-8
-                  LANG: en_US.UTF-8
-              run: |
-                  # 设置PowerShell输出编码为UTF-8
-                  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-                  $PSDefaultParameterValues['*:Encoding'] = 'utf8'
-
-                  # 显式设置Python环境变量
-                  $env:PYTHONIOENCODING = "utf-8"
-                  $env:PYTHONUTF8 = "1"
-
-                  .\.venv\Scripts\Activate.ps1
                   $version = "${{ needs.prepare.outputs.version }}"
 
-                  # 执行前再次确认编码设置
-                  python -c "import sys; print('Python encoding:', sys.stdout.encoding)"
-
-                  python installer/update_version.py $version
-                  if ($LASTEXITCODE -ne 0) {
-                    throw "版本文件更新失败: $version"
-                  }
-                  echo "版本文件已更新到: $version"
-
-            - name: Test source files
-              shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
-              run: |
-                  # 设置PowerShell输出编码为UTF-8
-                  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-                  $PSDefaultParameterValues['*:Encoding'] = 'utf8'
-
-                  # 显式设置Python环境变量
-                  $env:PYTHONIOENCODING = "utf-8"
-                  $env:PYTHONUTF8 = "1"
-
-                  .\.venv\Scripts\Activate.ps1
-
-                  echo "=== 验证Python环境 ==="
-                  python --version
-                  python -c "import sys; print('Python path:', sys.executable)"
-
-                  echo "=== 验证关键依赖 ==="
-                  $failed = $false
-
-                  # 当前架构：主程序/托盘为 C 实现；Python 侧主要用于 GUI 与 PyInstaller 构建。
-                  # 因此这里只校验 GUI/构建必需的 Python 依赖（避免历史依赖导致构建误失败）。
-                  try { python -c "import tkinter; print('✓ tkinter: OK')" } catch { echo "✗ tkinter: MISSING"; $failed = $true }
-                  try { python -c "import win32com.client; print('✓ pywin32: OK')" } catch { echo "✗ pywin32: MISSING"; $failed = $true }
-                  try { python -c "import psutil; print('✓ psutil: OK')" } catch { echo "✗ psutil: MISSING"; $failed = $true }
-                  try { python -c "import wmi; print('✓ wmi: OK')" } catch { echo "✗ wmi: MISSING"; $failed = $true }
-                  try { python -c "import PyInstaller; print('✓ pyinstaller: OK')" } catch { echo "✗ pyinstaller: MISSING"; $failed = $true }
-
-                  if ($failed) {
-                    echo "❌ 关键依赖缺失，停止构建"
-                    exit 1
-                  }
-                  echo "✅ 关键依赖验证通过，跳过源文件导入测试"
-
-            - name: Build with PyInstaller
-              shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
-                  LC_ALL: en_US.UTF-8
-                  LANG: en_US.UTF-8
-              run: |
-                  # 设置PowerShell输出编码为UTF-8
-                  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-                  $PSDefaultParameterValues['*:Encoding'] = 'utf8'
-
-                  # 显式设置Python环境变量
-                  $env:PYTHONIOENCODING = "utf-8"
-                  $env:PYTHONUTF8 = "1"
-
-                  .\.venv\Scripts\Activate.ps1
-                  $version = "${{ needs.prepare.outputs.version }}"
-
-                  # 运行PyInstaller构建脚本
-                  echo "开始PyInstaller构建..."
+                  # 运行打包脚本（C 主程序/托盘 + 新版 .NET GUI + Inno Setup 安装包）
+                  echo "开始构建..."
                   pwsh -NoProfile -ExecutionPolicy Bypass -File installer/build_installer.ps1 $version -NoPause
                   $buildExitCode = $LASTEXITCODE
                   if ($buildExitCode -ne 0) {
@@ -482,16 +359,16 @@ jobs:
                   if (Test-Path "installer/dist") {
                     echo "=== 构建产物 ==="
                     Get-ChildItem -Path "installer/dist" -Recurse | ForEach-Object { echo $_.FullName }
-                    
+
                     # 检查关键文件是否存在
-                    $requiredFiles = @("RC-main.exe", "RC-GUI.exe", "RC-tray.exe")
+                    $requiredFiles = @("RC-main.exe", "RC-GUI.exe", "RC-tray.exe", "res/languages/en-US.json", "res/languages/template.json")
                     $missingFiles = @()
                     foreach ($file in $requiredFiles) {
                       if (!(Test-Path "installer/dist/$file")) {
                         $missingFiles += $file
                       }
                     }
-                    
+
                     if ($missingFiles.Count -gt 0) {
                       echo "❌ 缺少关键文件: $($missingFiles -join ', ')"
                       exit 1
@@ -505,9 +382,6 @@ jobs:
 
             - name: List build artifacts
               shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
               run: |
                   # 设置PowerShell输出编码为UTF-8
                   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -519,7 +393,7 @@ jobs:
                     Get-ChildItem -Path "installer/dist" -Filter "*.exe" | ForEach-Object { 
                       echo "  $($_.Name) ($([math]::Round($_.Length/1MB, 2)) MB)"
                     }
-                    
+
                     echo "安装包:"
                     Get-ChildItem -Path "installer/dist/installer" -Filter "*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
                       echo "  $($_.Name) ($([math]::Round($_.Length/1MB, 2)) MB)"
@@ -541,8 +415,6 @@ jobs:
               id: changelog
               shell: pwsh
               env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   # 设置PowerShell输出编码为UTF-8
@@ -597,7 +469,7 @@ jobs:
                       $escapedVersion = [regex]::Escape($version)
                       $pattern = "(?ms)^#\s*V$escapedVersion\b[\s\S]*?(?=^#\s*V\d+\.\d+\.\d+\b|\Z)"
                       $match = [regex]::Match($changelogFile, $pattern)
-                      
+
                       # 如果简单模式不匹配，尝试包含日期的完整模式
                       if (-not $match.Success) {
                         $pattern = "(?ms)^#\s*V$escapedVersion\s*\([\d-]+\)[\s\S]*?(?=^#\s*V\d+\.\d+\.\d+\s*\(|\Z)"
@@ -656,7 +528,7 @@ jobs:
                         # 新版本：获取与上一个标签的差异
                         $commits = git log --pretty=format:"- %s (%h)" "$previousTag..HEAD" | Where-Object { $_ -ne "" }
                       }
-                      
+
                       if ($commits) {
                         $commitLog = $commits -join "`n"
                       }
@@ -677,7 +549,7 @@ jobs:
                   $versionNote = ""
                   if ($isRepeatVersion) {
                     $versionNote = "🔁 重新构建发布 - $(Get-Date -Format 'yyyy-MM-dd HH:mm') UTC`n`n此版本包含之前发布的所有内容，并修复了构建流程问题。`n"
-                    
+
                     # 尝试从现有Release中提取之前的更新内容
                     if ($existingRelease -and $existingRelease.Contains("### 🔄 更新内容")) {
                       $previousContent = $existingRelease -split "### 🔄 更新内容"
@@ -709,7 +581,7 @@ jobs:
                     $finalChangelog = "$versionNote`n`n### 🔄 更新内容`n$changelogContent`n`n### 📚 相关链接`n$linksSection"
 
                     echo "📄 生成的更新日志内容长度: $($finalChangelog.Length) 字符"
-                    
+
                     # 验证GITHUB_OUTPUT环境变量
                     if (-not $env:GITHUB_OUTPUT) {
                       echo "❌ GITHUB_OUTPUT环境变量未设置"
@@ -722,7 +594,7 @@ jobs:
                     # 使用字符串拼接代替Here-String以避免YAML解析问题
                     $outputContent = "changelog<<$delimiter`n$finalChangelog`n$delimiter"
                     $outputContent | Add-Content -Path $env:GITHUB_OUTPUT -Encoding UTF8
-                    
+
                     # 验证输出是否成功写入
                     if (Test-Path $env:GITHUB_OUTPUT) {
                       $fileContent = Get-Content $env:GITHUB_OUTPUT -Raw
@@ -731,7 +603,7 @@ jobs:
                       echo "❌ GitHub输出文件不存在"
                       exit 1
                     }
-                    
+
                   } catch {
                     echo "❌ 生成更新日志时发生错误: $($_.Exception.Message)"
                     echo "错误详情: $($_.Exception)"
@@ -739,7 +611,7 @@ jobs:
                   }
 
                   echo "✅ 更新日志生成完成"
-                  
+
                   # 添加调试信息输出
                   echo "=== 调试信息 ==="
                   echo "版本: $version"
@@ -749,7 +621,7 @@ jobs:
                   echo "内容长度: $($changelogContent.Length)"
                   echo "最终日志长度: $($finalChangelog.Length)"
                   echo "=== 结束调试 ==="
-                  
+
                   # 确保成功退出
                   exit 0
 
@@ -813,14 +685,10 @@ jobs:
                   name: logs-v${{ needs.prepare.outputs.version }}
                   path: |
                       logs/**/*.log
-                      installer/build/**/warn-*.txt
                   retention-days: 30
 
             - name: Build Summary
               shell: pwsh
-              env:
-                  PYTHONIOENCODING: utf-8
-                  PYTHONUTF8: 1
               run: |
                   # 设置PowerShell输出编码为UTF-8
                   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -829,7 +697,7 @@ jobs:
                   echo "=== 构建总结 ==="
                   echo "版本: ${{ needs.prepare.outputs.version }}"
                   echo "标签: ${{ needs.prepare.outputs.tag_name }}"
-                  echo "Python: ${{ env.PYTHON_VERSION }}"
+                  echo ".NET SDK: ${{ env.DOTNET_VERSION }}"
                   echo "触发方式: ${{ github.event_name }}"
                   if ("${{ github.event_name }}" -eq "push") {
                     echo "推送对象: ${{ github.ref_name }} (${{ github.ref_type }})"

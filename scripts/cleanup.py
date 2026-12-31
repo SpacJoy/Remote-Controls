@@ -4,7 +4,7 @@
     python scripts/cleanup.py
 
 将删除常见的构建产物、缓存与临时文件（不会删除源码）。
-说明：当前仅保留 PyInstaller 打包流程（已移除 Nuitka 打包）。
+说明：当前打包流程为 C 程序 + 新版 .NET GUI（旧版 PyInstaller/Nuitka 打包流程已移除）。
 """
 
 from __future__ import annotations

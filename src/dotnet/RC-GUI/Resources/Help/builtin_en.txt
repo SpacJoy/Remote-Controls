@@ -1,0 +1,39 @@
+
+【Built-in Themes Overview】
+Computer:
+    Type: Switch interface; performs system-level power and security actions.
+    On Action: none / lock / shutdown / restart / logoff.
+    Off Action: Same options, configured independently.
+    Delay: Supports independent action delay (seconds) for On and Off; delay only applies to shutdown/restart, other actions execute immediately.
+
+Monitor Brightness (Screen):
+    Type: Light interface; 0-100% brightness adjustment.
+    Interfaces: Supports WMI (System WMI), Dxva2 (Physical DDC/CI) and Twinkle Tray (Third-party CLI).
+    Strategy Notes:
+        - WMI (System WMI): Uses WMI only; suitable for laptops and supported devices.
+        - Dxva2 (DDC/CI): Uses Dxva2 physical monitor API; driver dependent.
+        - Twinkle Tray (Third-party): Uses Twinkle Tray CLI; ensure it is running before use.
+        - Custom Adjustment: Combine multiple interfaces with "Simultaneous" or "Stop on success" strategies and custom order.
+    Advanced Settings:
+        - Brightness Range: Set min/max brightness per interface (WMI, Dxva2) to prevent accidental misoperation.
+        - Target Monitor: Control by index, ID, or all monitors.
+        - Smoothing: Enable gradual brightness transitions with configurable step and interval.
+        - Overlay: Show an on-screen brightness indicator when adjusting.
+
+System Volume:
+    Type: Curtain interface; adjust system-wide master volume (0-100%).
+    Control: Send on#number for precise percentage; 'pause' command toggles mute.
+    Volume Range: Supports global min/max limits to prevent accidental extreme volume levels.
+
+Media Control:
+    Type: Curtain interface; simulates multimedia keys for playback:
+        On: Previous
+        Off: Next
+        Pause: Play/Pause.
+        Advanced: Supports on#percent (1-33 Next / 34-66 Play/Pause / 67-100 Previous).
+
+Sleep/Power Control:
+    Type: Switch interface; performs system-level power and security actions.
+    Actions: sleep / hibernate / display_off / display_on / lock / none.
+    Delay: Supports independent action delay (seconds) for both On and Off.
+    Note: After sleep/hibernate, the device goes offline and cannot receive remote commands until manually or scheduled wake.

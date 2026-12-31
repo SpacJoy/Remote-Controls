@@ -196,64 +196,170 @@ function Remove-FileWithRetry {
     return (-not (Test-Path -LiteralPath $Path))
 }
 
-# 资源路径
-# 说明：PyInstaller 生成/写入 spec 时会把传入参数固化到 spec 中。
-# 为避免生成带有本机绝对路径的 spec（污染工作区/在 CI 中不可复用），这里同时准备：
-# - 绝对路径：用于脚本内部检查/日志
-# - 相对路径：用于传给 PyInstaller
-$ResDir      = Join-Path $Root 'res'
-$IconGUIAbs  = Join-Path $ResDir 'icon_GUI.ico'
-$TopIcoAbs   = Join-Path $ResDir 'top.ico'
-$IconGUIRel  = 'res\icon_GUI.ico'
-$TopIcoRel   = 'res\top.ico'
-# 旧版彩蛋图片 (cd1~cd5) 已不再需要打包，托盘改为仅访问远程随机图片接口。
-
-# 检查Python环境（仅用于：更新版本信息 + 打包 GUI）
-Write-Host "[1/7] 检查Python环境（仅 GUI/版本脚本）..." -ForegroundColor Yellow
-
-# 优先检查虚拟环境
-$PythonCmd = "python"
-if (Test-Path "venv\Scripts\python.exe") {
-    Write-Host "检测到虚拟环境: venv" -ForegroundColor Green
-    $PythonCmd = (Resolve-Path "venv\Scripts\python.exe").Path
-} elseif (Test-Path ".venv\Scripts\python.exe") {
-    Write-Host "检测到虚拟环境: .venv" -ForegroundColor Green
-    $PythonCmd = (Resolve-Path ".venv\Scripts\python.exe").Path
-} elseif (Test-Path "env\Scripts\python.exe") {
-    Write-Host "检测到虚拟环境: env" -ForegroundColor Green
-    $PythonCmd = (Resolve-Path "env\Scripts\python.exe").Path
-} elseif ($env:VIRTUAL_ENV) {
-    Write-Host "检测到激活的虚拟环境: $env:VIRTUAL_ENV" -ForegroundColor Green
-    $PythonCmd = "python"
-} else {
-    Write-Host "使用系统Python环境" -ForegroundColor Cyan
+function Write-TextPreservingBom {
+    param([string]$Path, [string]$Text)
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $hasBom = ($bytes.Length -ge 3) -and ($bytes[0] -eq 0xEF) -and ($bytes[1] -eq 0xBB) -and ($bytes[2] -eq 0xBF)
+    $enc = New-Object System.Text.UTF8Encoding($hasBom)
+    [System.IO.File]::WriteAllText($Path, $Text, $enc)
 }
 
-# 检查Python是否可用
-try {
-    & $PythonCmd --version | Out-Null
-} catch {
-    Write-Host "错误：未找到Python，请确保Python已安装并添加到PATH，或创建虚拟环境" -ForegroundColor Red
-    Pause-IfNeeded
-    exit 1
+# 版本同步（纯 PowerShell，不依赖 Python）：
+# 生成 version_info.py / version.txt，并同步新版 .NET GUI 的 csproj 与窗口显示版本
+function Update-VersionFiles {
+    param([Parameter(Mandatory = $true)][string]$NewVersion)
+
+    try {
+        $mainVersion = $NewVersion
+        if ($NewVersion.Contains('-')) {
+            $mainVersion = $NewVersion.Substring(0, $NewVersion.IndexOf('-'))
+        }
+        $parts = @($mainVersion.Split('.'))
+        while ($parts.Count -lt 3) { $parts += '0' }
+        $major = [int]$parts[0]
+        $minor = [int]$parts[1]
+        $patch = [int]$parts[2]
+        $build = 0
+        if ($parts.Count -gt 3) { $build = [int]$parts[3] }
+    } catch {
+        Write-Host "错误：版本号格式不正确: $NewVersion（正确格式: X.Y.Z 或 X.Y.Z.B）" -ForegroundColor Red
+        return $false
+    }
+
+    try {
+        $numericVersion = "$major.$minor.$patch.$build"
+        $year = (Get-Date).Year
+        $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+
+        $versionInfoTemplate = @'
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+版本信息配置文件
+所有程序的版本信息统一在此管理
+自动生成于: __STAMP__
+"""
+
+# 主版本信息
+VERSION = "__VERSION__"
+VERSION_MAJOR = __MAJOR__
+VERSION_MINOR = __MINOR__
+VERSION_PATCH = __PATCH__
+VERSION_BUILD = __BUILD__
+
+# 应用信息
+APP_NAME = "Remote Controls"
+APP_NAME_CN = "远程控制"
+COMPANY = "SpacJoy"
+COPYRIGHT = f"Copyright © 2024-__YEAR__ {COMPANY}"
+DESCRIPTION = "Windows 远程控制工具套件"
+
+# GitHub 信息
+GITHUB_REPO = "SpacJoy/Remote-Controls"
+GITHUB_URL = f"https://github.com/{GITHUB_REPO}"
+RELEASE_URL = f"{GITHUB_URL}/releases"
+
+# 程序文件信息
+PROGRAMS = {
+    "main": {
+        "name": "RC-main",
+        "display_name": "远程控制主程序",
+        "description": "Remote Controls Main Program",
+        "exe_name": "RC-main.exe"
+    },
+    "gui": {
+        "name": "RC-GUI", 
+        "display_name": "远程控制配置界面",
+        "description": "Remote Controls Configuration GUI",
+        "exe_name": "RC-GUI.exe"
+    },
+    "tray": {
+        "name": "RC-tray",
+        "display_name": "远程控制托盘",
+        "description": "Remote Controls System Tray",
+        "exe_name": "RC-tray.exe"
+    }
 }
 
-# 检查PyInstaller
-try {
-    & $PythonCmd -c "import PyInstaller" 2>$null
-} catch {
-    Write-Host "错误：PyInstaller未安装，请运行: $PythonCmd -m pip install pyinstaller" -ForegroundColor Red
-    Pause-IfNeeded
-    exit 1
-}
-Write-Host "Python环境检查完成" -ForegroundColor Green
+def get_version_string():
+    """获取版本字符串"""
+    return VERSION
 
-# 更新版本信息
+def get_version_tuple():
+    """获取版本元组"""
+    return (VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, VERSION_BUILD)
+
+def get_version_info():
+    """获取完整版本信息"""
+    return {
+        "version": VERSION,
+        "version_tuple": get_version_tuple(),
+        "app_name": APP_NAME,
+        "app_name_cn": APP_NAME_CN,
+        "company": COMPANY,
+        "copyright": COPYRIGHT,
+        "description": DESCRIPTION,
+        "github_url": GITHUB_URL,
+        "release_url": RELEASE_URL
+    }
+
+def get_program_info(program_key):
+    """获取指定程序的信息"""
+    if program_key in PROGRAMS:
+        info = PROGRAMS[program_key].copy()
+        info.update(get_version_info())
+        return info
+    return None
+
+if __name__ == "__main__":
+    print(f"Remote Controls v{VERSION}")
+    print(f"版本信息: {get_version_info()}")
+'@
+        $versionInfo = $versionInfoTemplate.Replace('__STAMP__', $stamp).Replace('__VERSION__', $NewVersion).Replace('__MAJOR__', [string]$major).Replace('__MINOR__', [string]$minor).Replace('__PATCH__', [string]$patch).Replace('__BUILD__', [string]$build).Replace('__YEAR__', [string]$year)
+
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        $pyOutDir = Join-Path $Root 'src\python'
+        if (-not (Test-Path -LiteralPath $pyOutDir)) { New-Item -ItemType Directory -Force -Path $pyOutDir | Out-Null }
+        [System.IO.File]::WriteAllText((Join-Path $pyOutDir 'version_info.py'), $versionInfo, $utf8NoBom)
+        [System.IO.File]::WriteAllText((Join-Path $Root 'version.txt'), "VERSION=$NewVersion`n", $utf8NoBom)
+
+        # 同步新版 .NET GUI 的 csproj 与窗口显示版本
+        $csprojPath = Join-Path $Root 'src\dotnet\RC-GUI\RC-GUI.csproj'
+        if (Test-Path -LiteralPath $csprojPath) {
+            $cs = [System.IO.File]::ReadAllText($csprojPath)
+            $cs = [regex]::Replace($cs, '<Version>[^<]*</Version>', "<Version>$NewVersion</Version>")
+            $cs = [regex]::Replace($cs, '<AssemblyVersion>[^<]*</AssemblyVersion>', "<AssemblyVersion>$numericVersion</AssemblyVersion>")
+            $cs = [regex]::Replace($cs, '<FileVersion>[^<]*</FileVersion>', "<FileVersion>$numericVersion</FileVersion>")
+            Write-TextPreservingBom -Path $csprojPath -Text $cs
+        }
+
+        $mainCsPath = Join-Path $Root 'src\dotnet\RC-GUI\MainWindow.xaml.cs'
+        if (Test-Path -LiteralPath $mainCsPath) {
+            $mc = [System.IO.File]::ReadAllText($mainCsPath)
+            $mc = [regex]::Replace($mc, '(public const string AppVersion = ")[^"]*(";)', { param($m) $m.Groups[1].Value + $NewVersion + $m.Groups[2].Value })
+            Write-TextPreservingBom -Path $mainCsPath -Text $mc
+        }
+
+        # 旧版 Python GUI 源码保留，仅同步其硬编码版本（若仍存在）
+        $legacyGui = Join-Path $Root 'src\python\GUI.py'
+        if (Test-Path -LiteralPath $legacyGui) {
+            $lg = [System.IO.File]::ReadAllText($legacyGui)
+            $newLg = [regex]::Replace($lg, 'BANBEN\s*=\s*"V[\d\.\w-]+"', { param($m) 'BANBEN = "V' + $NewVersion + '"' })
+            if ($newLg -ne $lg) { Write-TextPreservingBom -Path $legacyGui -Text $newLg }
+        }
+
+        return $true
+    } catch {
+        Write-Host "错误：写入版本文件失败: $($_.Exception.Message)" -ForegroundColor Red
+        return $false
+    }
+}
+
+# 更新版本信息（直接用 PowerShell 同步版本文件，不再依赖 Python）
 Write-Host ""
-Write-Host "[2/8] 更新版本信息..." -ForegroundColor Yellow
+Write-Host "[1/6] 更新版本信息..." -ForegroundColor Yellow
 if ($Version) {
-    & $PythonCmd (Join-Path $InstallerDir 'update_version.py') $Version
-    if ($LASTEXITCODE -ne 0) {
+    if (-not (Update-VersionFiles -NewVersion $Version)) {
         Write-Host "错误：版本信息更新失败" -ForegroundColor Red
         Pause-IfNeeded
         exit 1
@@ -265,7 +371,7 @@ if ($Version) {
 
 # 清理旧的构建文件
 Write-Host ""
-Write-Host "[3/7] 清理旧的构建文件..." -ForegroundColor Yellow
+Write-Host "[2/6] 清理旧的构建文件..." -ForegroundColor Yellow
 if (Test-Path (Join-Path $InstallerDir 'dist')) { Remove-Item -Path (Join-Path $InstallerDir 'dist') -Recurse -Force }
 if (Test-Path (Join-Path $InstallerDir 'build')) { Remove-Item -Path (Join-Path $InstallerDir 'build') -Recurse -Force }
 Write-Host "完成清理" -ForegroundColor Green
@@ -279,7 +385,7 @@ New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 # 构建 C 版主程序（RC-main.exe）
 Write-Host ""
-Write-Host "[4/8] 构建 C 版主程序 RC-main.exe..." -ForegroundColor Yellow
+Write-Host "[3/6] 构建 C 版主程序 RC-main.exe..." -ForegroundColor Yellow
 
 # 统一给 C 构建脚本传入形如 V1.2.3 的版本字符串
 $CVersion = ""
@@ -367,44 +473,45 @@ function Copy-RuntimeDllIfImported {
 Copy-RuntimeDllIfImported -ExePath $BuiltMainExe -DllName 'libpaho-mqtt3cs.dll' -DestDir $DistDir
 Copy-RuntimeDllIfImported -ExePath $BuiltMainExe -DllName 'libpaho-mqtt3c.dll' -DestDir $DistDir
 
-# 打包GUI程序
+# 构建新版 .NET GUI（主用 GUI，输出 RC-GUI.exe；旧版 Python GUI 仅保留源码，不再打包）
 Write-Host ""
-Write-Host "[5/8] 打包GUI程序 RC-GUI.exe..." -ForegroundColor Yellow
-$PyInstallerLog = Join-Path $LogDir 'pyinstaller.log'
-Write-Host "  详细日志：logs\pyinstaller.log" -ForegroundColor Cyan
-$PyiBuildDir = (Join-Path $InstallerDir 'build')
-New-Item -ItemType Directory -Force -Path $PyiBuildDir | Out-Null
-
-# 注意：PyInstaller 在使用 .spec 构建时，会把 spec 文件所在目录作为相对路径基准。
-# 我们把 spec 放在 installer\build 下，因此这里也切到该目录执行，并用 ..\.. 访问项目根目录的资源，
-# 以避免在 spec 中写入本机绝对路径，同时保证 res\*.ico 可被正确找到。
-$PyiIconFromBuild = (Join-Path '..\..' $IconGUIRel) # ..\..\res\icon_GUI.ico
-$PyiTopIcoFromBuild = (Join-Path '..\..' $TopIcoRel) # ..\..\res\top.ico
-$PyiEntryFromBuild = (Join-Path '..\..' 'src\python\GUI.py')
-
-Push-Location -LiteralPath $PyiBuildDir
-try {
-    & $PythonCmd -m PyInstaller `
-        -F -n RC-GUI --noconsole --noconfirm `
-        --specpath $PyiBuildDir `
-        --icon=$PyiIconFromBuild `
-        --add-data "$PyiIconFromBuild;res" `
-        --add-data "$PyiTopIcoFromBuild;res" `
-        --distpath (Join-Path $InstallerDir 'dist') `
-        --workpath $PyiBuildDir `
-        --paths (Join-Path '..\..' '.') `
-        $PyiEntryFromBuild *>&1 | Out-File -FilePath $PyInstallerLog -Encoding utf8
-} finally {
-    Pop-Location
-}
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "错误：GUI程序打包失败" -ForegroundColor Red
-    Write-FullLogIfCi -Title 'PyInstaller' -LogPath $PyInstallerLog
+Write-Host "[4/6] 构建新版 GUI 程序 RC-GUI.exe (.NET)..." -ForegroundColor Yellow
+$DotNetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
+if (-not $DotNetCmd) {
+    Write-Host "错误：未找到 dotnet，请安装 .NET 10 SDK 后再构建" -ForegroundColor Red
     Pause-IfNeeded
     exit 1
 }
-Write-Host "  GUI 打包完成" -ForegroundColor Green
-Write-ToolLogSummary -Title 'PyInstaller' -LogPath $PyInstallerLog
+
+$GuiProject = Join-Path $Root 'src\dotnet\RC-GUI\RC-GUI.csproj'
+if (-not (Test-Path -LiteralPath $GuiProject)) {
+    Write-Host "错误：未找到新版 GUI 项目 $GuiProject" -ForegroundColor Red
+    Pause-IfNeeded
+    exit 1
+}
+
+$DotNetLog = Join-Path $LogDir 'dotnet_publish.log'
+Write-Host "  详细日志：logs\dotnet_publish.log" -ForegroundColor Cyan
+
+# 自包含单文件发布（win-x64），产物名由 csproj 的 AssemblyName 决定（RC-GUI.exe）
+& $DotNetCmd.Source publish $GuiProject `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:EnableCompressionInSingleFile=true `
+    -p:DebugType=None `
+    -p:DebugSymbols=false `
+    -o $DistDir *>&1 | Out-File -FilePath $DotNetLog -Encoding utf8
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "错误：新版 GUI 构建失败" -ForegroundColor Red
+    Write-FullLogIfCi -Title '.NET GUI 发布' -LogPath $DotNetLog
+    Pause-IfNeeded
+    exit 1
+}
+Write-Host "  GUI 构建完成" -ForegroundColor Green
+Write-ToolLogSummary -Title '.NET GUI 发布' -LogPath $DotNetLog
 
 $BuiltGuiExe = (Join-Path $DistDir 'RC-GUI.exe')
 if (-not (Test-Path -LiteralPath $BuiltGuiExe)) {
@@ -412,10 +519,15 @@ if (-not (Test-Path -LiteralPath $BuiltGuiExe)) {
     Pause-IfNeeded
     exit 1
 }
+if (-not (Test-Path -LiteralPath (Join-Path $DistDir 'res\languages\en-US.json'))) {
+    Write-Host "错误：未找到新版 GUI 语言资源 res\languages\en-US.json" -ForegroundColor Red
+    Pause-IfNeeded
+    exit 1
+}
 
 # 构建 C 版托盘（RC-tray.exe）
 Write-Host ""
-Write-Host "[6/8] 构建 C 版托盘程序 RC-tray.exe..." -ForegroundColor Yellow
+Write-Host "[5/6] 构建 C 版托盘程序 RC-tray.exe..." -ForegroundColor Yellow
 $TrayBuildLog = Join-Path $LogDir 'build_tray.log'
 Write-Host "  详细日志：logs\build_tray.log" -ForegroundColor Cyan
 if ($CVersion) {
@@ -441,7 +553,7 @@ Copy-Item -LiteralPath $BuiltTrayExe -Destination (Join-Path $DistDir 'RC-tray.e
 
 # 检查Inno Setup是否安装
 Write-Host ""
-Write-Host "[7/8] 生成安装包..." -ForegroundColor Yellow
+Write-Host "[6/6] 生成安装包..." -ForegroundColor Yellow
 
 # 确定最终使用的版本号
 $FinalVersion = ""

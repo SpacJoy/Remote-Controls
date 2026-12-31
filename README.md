@@ -62,14 +62,15 @@ Remote-Controls/
 ├─ setup_C_dev.ps1      # C 语言开发环境一键部署（MinGW/Paho/Inno Setup）
 ├─ dome_config.toml     # 配置示例（TOML 格式）
 ├─ installer/           # 构建、版本管理与安装包脚本
-│  ├─ build_installer.ps1 # PyInstaller 打包与 Inno Setup 逻辑
+│  ├─ build_installer.ps1 # C 程序/.NET GUI 构建与 Inno Setup 安装包逻辑
 │  └─ update_version.py   # 版本号同步工具
 ├─ res/                 # 图标、图片、多语言等静态资源
 │  └─ languages/        # 多语言翻译文件（zh/en + 模板）
 ├─ src/
 │  ├─ main/             # C 版主程序源码（MQTT、指令转发、配置热重载等）
 │  ├─ tray/             # C 版托盘源码（Win32 托盘、菜单、进程管理）
-│  ├─ python/           # Python 源码（配置 GUI）
+│  ├─ dotnet/RC-GUI/    # 新版 .NET (WPF) 配置 GUI（主用）
+│  ├─ python/           # 旧版 Python GUI 源码（保留，不再参与打包）
 │  └─ *.c/h             # 跨模块共用组件（TOML 解析、通知、工具函数等）
 ├─ md/                  # 详细文档与教程
 └─ scripts/             # 辅助工具脚本
@@ -77,18 +78,20 @@ Remote-Controls/
 
 ## 安装与构建
 
-项目采用 C (Win32) 作为核心运行程序，Python 作为配置界面。
+项目采用 C (Win32) 作为核心运行程序，新版 .NET (WPF) 作为配置界面（`src/dotnet/RC-GUI`）；旧版 Python GUI 源码保留在 `src/python/`，不再参与打包。
 
 ### 1. 开发环境部署 (推荐)
 
 我们提供了自动化脚本，帮助您快速配置所需环境：
 
-- **Python 环境**：运行 `.\setup_python_env.ps1`。它会扫描系统中的 Python 解释器，由您选择一个版本来创建 `.venv` 并自动安装 `requirements.txt` 中的依赖。
+- **Python 环境（可选）**：仅旧版 Python GUI 开发时需要。运行 `.\setup_python_env.ps1`，它会扫描系统中的 Python 解释器，由您选择一个版本来创建 `.venv` 并自动安装 `requirements.txt` 中的依赖。打包流程不再需要 Python。
 - **C 语言环境**：以管理员权限运行 `.\setup_C_dev.ps1`。它会检查并尝试通过 `winget` 安装 MSYS2/MinGW、Paho MQTT C 库以及 Inno Setup 6。
+- **.NET SDK**：安装 .NET 10 SDK，用于构建新版配置界面（`src/dotnet/RC-GUI/RC-GUI.csproj`）。
 
 ### 2. 手动配置
 
-- **Python**: 3.12.10+。手动创建虚拟环境并安装依赖。
+- **.NET SDK**: 10.0，用于发布新版 WPF GUI（win-x64 自包含单文件）。
+- **Python**: 不再需要；仅旧版 Python GUI 开发时可选用（3.12.10+，依赖见 `requirements.txt`）。
 - **C 工具链**: 需要 MinGW-w64。确保 `gcc` 和 `windres` 在系统 PATH 中。
 - **MQTT 库**: 依赖 [Paho MQTT C](https://github.com/eclipse/paho.mqtt.c)。需设置环境变量 `PAHO_MQTT_C_ROOT` 指向其安装目录。
 - **安装包工具**: Inno Setup 6。
@@ -121,9 +124,9 @@ Remote-Controls/
   - 触发条件：推送以 `V` 开头的标签（如 `Vx.y.z`）、手动触发，或 **`dev`** **分支推送（自动递增版本号）**。
   - 操作：
     1. 自动配置 MSYS2/MinGW 和 Paho MQTT C 环境。
-    2. 安装 Inno Setup 并注入版本号（`dev` 分支自动在最新标签基础上加 `0.0.0.1`）。
+    2. 安装 Inno Setup 与 .NET 10 SDK，由打包脚本用 PowerShell 同步版本号（`dev` 分支自动在最新标签基础上加 `0.0.0.1`）。
     3. 编译 C 语言主程序与托盘。
-    4. 使用 PyInstaller 打包 Python GUI。
+    4. 使用 .NET SDK 发布新版 WPF GUI（`RC-GUI.exe`）。
     5. 生成最终安装包并自动创建 GitHub Release / Pre-release 上传产物。
 
 更多工作流细节请参考 [.github/workflows/README.md](file:///d:/Code/Python/Remote-Controls/.github/workflows/README.md)。
@@ -138,7 +141,7 @@ Remote-Controls/
 - 休眠不可用：以管理员运行并启用休眠 `powercfg /hibernate on`
 - 托盘找不到主程序：以管理员运行托盘；或直接运行 `RC-main.exe`
 - 脚本执行策略：PowerShell 需允许脚本 `Set-ExecutionPolicy RemoteSigned`
-- 打包异常：优先使用 `build.ps1`（PyInstaller）
+- 打包异常：优先使用 `build.ps1` 重新构建；GUI 发布日志在 `logs\dotnet_publish.log`
 
 ***
 

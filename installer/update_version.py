@@ -170,6 +170,31 @@ if __name__ == "__main__":
         with open('version.txt', 'w', encoding='utf-8') as f:
             f.write(simple_version_content)
         
+        # 同步新版 .NET GUI（主用 GUI）的版本：csproj 与窗口显示的 AppVersion
+        try:
+            numeric_version = f"{major}.{minor}.{patch}.{build}"
+            csproj_path = os.path.join('src', 'dotnet', 'RC-GUI', 'RC-GUI.csproj')
+            if os.path.exists(csproj_path):
+                with open(csproj_path, 'r', encoding='utf-8') as f:
+                    src = f.read()
+                new_src = re.sub(r'<Version>[^<]*</Version>', lambda m: f'<Version>{version}</Version>', src)
+                new_src = re.sub(r'<AssemblyVersion>[^<]*</AssemblyVersion>', lambda m: f'<AssemblyVersion>{numeric_version}</AssemblyVersion>', new_src)
+                new_src = re.sub(r'<FileVersion>[^<]*</FileVersion>', lambda m: f'<FileVersion>{numeric_version}</FileVersion>', new_src)
+                if new_src != src:
+                    with open(csproj_path, 'w', encoding='utf-8') as f:
+                        f.write(new_src)
+
+            main_cs_path = os.path.join('src', 'dotnet', 'RC-GUI', 'MainWindow.xaml.cs')
+            if os.path.exists(main_cs_path):
+                with open(main_cs_path, 'r', encoding='utf-8') as f:
+                    src = f.read()
+                new_src = re.sub(r'(public const string AppVersion = ")[^"]*(";)', lambda m: m.group(1) + version + m.group(2), src)
+                if new_src != src:
+                    with open(main_cs_path, 'w', encoding='utf-8') as f:
+                        f.write(new_src)
+        except Exception:
+            pass
+
         # 额外保障：同步更新 GUI.py 中的 BANBEN 硬编码（如仍存在）
         try:
             targets = [os.path.join('src', 'python', 'GUI.py')]

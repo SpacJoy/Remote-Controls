@@ -1,0 +1,21 @@
+
+【Quick Start】
+Step 1: Prepare MQTT Service
+    Choose an MQTT platform (e.g., Bemfa, Home Assistant) and obtain connection details.
+    Bemfa: Free platform using Secret Key mode, port is typically 9501.
+    Other platforms: Typically use Username/Password mode, port 1883 (plain) or 8883 (TLS).
+
+Step 2: Configure & Save
+    Run RC-GUI.exe. Fill in the broker address and port under "System Settings".
+    Select an auth mode and enter credentials under "MQTT Authentication".
+    Enable desired themes under "Themes".
+    Click "Save config" to generate config.toml.
+
+Step 3: Run the Main Program
+    Run RC-tray.exe (recommended) or RC-main.exe.
+    The tray manages the main program (start/restart/stop) and shows privilege status.
+    If the standalone tray is not running, the main program enables its built-in tray.
+
+Step 4: Connect to Smart Home (Optional)
+    For Bemfa: bind your Bemfa account in Mi Home and sync devices to control via Xiao Ai.
+    For Home Assistant etc.: configure MQTT entities in the respective platform.

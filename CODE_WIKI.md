@@ -102,7 +102,7 @@ Remote-Controls/
 │  ├─ toml.{c,h}             # TOML 解析（托盘侧使用）
 │  ├─ rc_notify.{c,h}        # 气泡通知封装
 │  └─ rc_utils.{c,h}         # 通用工具（提权/taskkill/进程检测，托盘侧使用）
-├─ installer/                # 打包与版本管理（Inno Setup + PyInstaller）
+├─ installer/                # 打包与版本管理（Inno Setup + .NET SDK 发布）
 ├─ res/                      # 图标、图片、多语言文件（languages/*.json）
 ├─ md/                       # 详细文档与教程
 ├─ scripts/cleanup.py        # 辅助清理脚本
@@ -250,7 +250,7 @@ Router 是配置驱动的事件分发中心，把“主题(topic) → 动作(act
 
 ### 4.3 RC-GUI 配置界面（`src/python/GUI.py`）
 
-**单文件 Tkinter 应用**（约 4000+ 行，模块级函数风格，无类定义）。打包命令见文件头注释（PyInstaller → `RC-GUI.exe`）。
+**旧版单文件 Tkinter 应用**（约 4000+ 行，模块级函数风格，无类定义）。已被 `src/dotnet/RC-GUI`（.NET WPF）取代，源码保留但不再参与打包。
 
 #### 4.3.1 主要功能区
 
@@ -505,7 +505,7 @@ RC-tray.exe  ← tray.c, language, log_messages, rc_utils,
 | --- | --- | --- |
 | [build_main.ps1](file:///d:/Code/Python/Remote-Controls/build_main.ps1) | `bin/RC-main.exe` | `windres` 编译 `main.rc` → `gcc` 编译各 `.c` → 链接（`-mwindows -municode`，Paho 静态链接 + OpenSSL 静态）。版本宏 `-DRC_MAIN_VERSION=Vx.y.z` 经 stringize 转字符串。 |
 | [build_tray.ps1](file:///d:/Code/Python/Remote-Controls/build_tray.ps1) | `bin/RC-tray.exe` | `windres` 编译 `tray_unified.rc` → `gcc` 编译 → 链接。版本宏 `-DRC_TRAY_VERSION=Vx.y.z`。 |
-| PyInstaller | `RC-GUI.exe` | `pyinstaller RC-GUI.spec --noconfirm`（或命令行，见 [GUI.py](file:///d:/Code/Python/Remote-Controls/src/python/GUI.py) 文件头注释） |
+| [src/dotnet/RC-GUI](file:///d:/Code/Python/Remote-Controls/src/dotnet/RC-GUI/RC-GUI.csproj) | `RC-GUI.exe` | `dotnet publish RC-GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o installer/dist`（由 [build_installer.ps1](file:///d:/Code/Python/Remote-Controls/installer/build_installer.ps1) 调用） |
 | [installer/build_installer.ps1](file:///d:/Code/Python/Remote-Controls/installer/build_installer.ps1) | 安装包 | 调用上述构建 + Inno Setup（`Remote-Controls.iss`）+ 版本注入（`update_version.py`） |
 
 ### 9.4 运行
@@ -536,9 +536,9 @@ RC-tray.exe  ← tray.c, language, log_messages, rc_utils,
 **流程：**
 1. `prepare` 作业解析版本号（支持 `V3.0.0-test` 形式）。
 2. 配置 MSYS2/MinGW 与 Paho MQTT C 环境。
-3. 安装 Inno Setup 6 并注入版本号（`update_version.py`）。
+3. 安装 Inno Setup 6 与 .NET 10 SDK，打包脚本内用 PowerShell 同步版本号（不再依赖 Python）。
 4. 编译 C 主程序与托盘（`build_main.ps1` / `build_tray.ps1`）。
-5. PyInstaller 打包 Python GUI。
+5. .NET SDK 发布新版 WPF GUI（`RC-GUI.exe`）。
 6. Inno Setup 生成安装包。
 7. 自动创建 GitHub Release / Pre-release 并上传产物。
 

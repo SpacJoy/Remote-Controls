@@ -1,0 +1,27 @@
+
+【Custom Theme Types】
+Program/Script:
+    Supports execution of EXE, .py, .ps1, .bat, and .cmd files. Interpreters are automatically detected and configured.
+    Off Trigger: Choose from presets (Force Kill, Ignore) or define a custom script. A separate file can be specified for the shutdown action.
+    Script Interpreters:
+        - .ps1 uses powershell.exe -ExecutionPolicy Bypass -File
+        - .py/.pyw uses python.exe
+        - .cmd/.bat uses cmd /c
+        - .exe runs directly
+    Process Termination: Precise matching on kill; .bat/.ps1 use enhanced termination with process tree handling.
+
+Windows Service:
+    Provide the exact service name. The 'On' action starts the service, while the 'Off' action stops it by default (customizable to Ignore or a custom command).
+    Admin Rights: Management of services requires administrative privileges. The application will notify you if elevation is needed.
+
+PowerShell Command:
+    The 'On' trigger executes a PowerShell snippet. Use the 'Test' button to verify your script instantly.
+    Parameterized Commands: Supports 'on#number' syntax (default range 0-100, customizable via commandN_value_min/value_max in config). Use the {value} placeholder to inject parameters.
+    Out-of-range values are clamped with a warning; GUI test prompts for valid input.
+    Window Mode: Toggle whether the command window is visible during execution.
+    Off Preset: Defaults to 'Interrupt' (CTRL+BREAK). Can be reconfigured to 'Force Kill' or a custom script.
+
+Keyboard Shortcuts:
+    Supports standard modifier combinations (Ctrl, Alt, Shift, Win) and specific key states using {down} or {up} suffixes.
+    Sequential Typing: Configure delays (ms) between characters. Non-ASCII characters trigger a warning.
+    Built-in Recorder: Use the GUI keyboard recorder to quickly capture key combinations.

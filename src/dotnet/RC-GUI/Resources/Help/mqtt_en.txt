@@ -1,0 +1,23 @@
+
+【MQTT Connection Settings】
+Authentication Modes:
+    Secret Key (private_key):
+        Enter the secret key in the "Client ID" field; leave username and password empty.
+        Suitable for platforms like Bemfa that use a secret key as the client ID.
+        Bemfa example: broker bemfa.com, port 9501, Client ID = your secret key.
+
+    Username/Password (username_password):
+        Fill in username, password, and client ID.
+        Compatible with most IoT platforms (Alibaba Cloud, Tencent Cloud, Huawei Cloud, AWS IoT, etc.).
+        Typical ports: 1883 (plain) or 8883 (TLS).
+
+TLS/SSL Encryption:
+    TCP is used by default. Check "Use TLS/SSL" for encrypted connections.
+    Certificate Validation: When enabled, specify the CA certificate file path (PEM/CRT format; absolute path recommended).
+    Note: TLS requires the Paho SSL library to be linked at build time.
+
+Common Connection Issues:
+    Connection Failed: Check network, broker address, and port.
+    Auth Failed: Verify auth mode and credentials match. After auth failure, the program stops retrying; fix config and restart.
+    Subscription Failed: Check topic names and ensure topics are created in the platform console.
+    TLS Failure: Confirm SSL support was included in the build; verify certificate path.
