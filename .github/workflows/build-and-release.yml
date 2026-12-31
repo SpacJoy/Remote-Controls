@@ -284,26 +284,26 @@ jobs:
 
                   echo "✅ 标签重命名完成: 远程已删除 $oldTag，已新增 $newTag"
 
-            - name: Set up MSYS2 (MinGW-w64)
+            - name: Set up MSYS2 (UCRT64)
               uses: msys2/setup-msys2@v2.29.0
               id: msys2
               with:
-                  msystem: MINGW64
+                  msystem: UCRT64
                   update: true
                   cache: true
                   install: >-
-                      mingw-w64-x86_64-gcc
-                      mingw-w64-x86_64-binutils
-                      mingw-w64-x86_64-paho.mqtt.c
+                      mingw-w64-ucrt-x86_64-gcc
+                      mingw-w64-ucrt-x86_64-binutils
+                      mingw-w64-ucrt-x86_64-paho.mqtt.c
 
-            - name: Add MinGW64 to PATH
+            - name: Add UCRT64 to PATH
               shell: pwsh
               run: |
                   $msys2Location = "${{ steps.msys2.outputs.msys2-location }}"
                   if (-not $msys2Location) {
                     throw "错误：未获取到 msys2-location 输出"
                   }
-                  Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $msys2Location "mingw64\\bin")
+                  Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $msys2Location "ucrt64\\bin")
 
             - name: Configure Paho MQTT C root
               shell: pwsh
@@ -313,7 +313,7 @@ jobs:
                   if (-not $msys2Location) {
                     throw "错误：未获取到 msys2-location 输出"
                   }
-                  $pahoRoot = Join-Path $msys2Location "mingw64"
+                  $pahoRoot = Join-Path $msys2Location "ucrt64"
                   Add-Content -Path $env:GITHUB_ENV -Value "PAHO_MQTT_C_ROOT=$pahoRoot"
 
             - name: Install Inno Setup 6
