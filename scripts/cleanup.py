@@ -46,6 +46,7 @@ dirs_to_remove = [
 files_to_remove = [
     ROOT / "installer" / "version.tmp",
     ROOT / "installer" / "Remote-Controls-temp.iss",
+    ROOT / "installer" / "Remote-Controls-temp-noruntime.iss",
 ]
 
 for p in dirs_to_remove:

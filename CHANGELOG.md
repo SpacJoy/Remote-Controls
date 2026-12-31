@@ -18,7 +18,7 @@ Full Changelog (相对于 3.4.7): [https://github.com/SpacJoy/Remote-Controls/co
 
 ## 📦 构建与打包
 
-- **新版 GUI 发布**：打包脚本改用 `dotnet publish` 发布新版 GUI（win-x64 自包含单文件，无需用户预装 .NET 运行时），输出 `installer/dist/RC-GUI.exe`，语言资源随发布产物一起安装。
+- **新版 GUI 发布（双版本）**：打包脚本改用 `dotnet publish` 发布新版 GUI 的两个版本：带运行时版（win-x64 自包含单文件，无需用户预装 .NET 运行时）输出 `installer/dist/RC-GUI.exe`；不带运行时版（框架依赖单文件，需用户自行安装 .NET 10 Desktop Runtime）输出 `installer/dist/RC-GUI-NoRuntime.exe`（安装后仍为 `RC-GUI.exe`）。每次构建同时生成两个安装包：`Remote-Controls-Installer-{version}.exe`（带运行时）与 `Remote-Controls-Installer-{version}-NoRuntime.exe`（不带运行时）；语言资源随发布产物一起安装。
 - **移除旧 GUI 打包流程**：不再检查/安装 Python 依赖，不再运行 PyInstaller；GitHub Actions 增加 `.NET 10 SDK` 环境配置，移除 `setup-python`、虚拟环境与旧依赖检查步骤；旧版 Python GUI 源码（`src/python/`）保留，但不再参与编译打包。
 - **无 Python 版本同步**：版本号同步改由 `installer/build_installer.ps1` 内置的 PowerShell 逻辑完成，统一更新 `version_info.py`、`version.txt`、新版 GUI 的 csproj 与窗口显示版本。
 - **文档同步**：更新 README、工作流说明、版本指南与代码 Wiki 中的构建流程描述。

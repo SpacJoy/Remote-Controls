@@ -111,6 +111,9 @@ Remote-Controls/
 - **产物位置**：
   - 独立程序：`installer/dist/*.exe`
   - 安装包：`installer/dist/installer/Remote-Controls-Installer-*.exe`
+- **双版本产物**：每次构建同时产出两套 GUI 与安装包：
+  - 带运行时版：`RC-GUI.exe`（win-x64 自包含单文件，无需预装 .NET 运行时）+ `Remote-Controls-Installer-{version}.exe`
+  - 不带运行时版：`RC-GUI-NoRuntime.exe`（框架依赖单文件，需自行安装 .NET 10 Desktop Runtime；安装后仍为 `RC-GUI.exe`）+ `Remote-Controls-Installer-{version}-NoRuntime.exe`
 - **构建日志**：详细日志保存在 `logs/` 目录下（如 `build_main.log`）。
 
 ## GitHub CI/CD

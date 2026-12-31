@@ -473,9 +473,9 @@ function Copy-RuntimeDllIfImported {
 Copy-RuntimeDllIfImported -ExePath $BuiltMainExe -DllName 'libpaho-mqtt3cs.dll' -DestDir $DistDir
 Copy-RuntimeDllIfImported -ExePath $BuiltMainExe -DllName 'libpaho-mqtt3c.dll' -DestDir $DistDir
 
-# 构建新版 .NET GUI（主用 GUI，输出 RC-GUI.exe；旧版 Python GUI 仅保留源码，不再打包）
+# 构建新版 .NET GUI（主用 GUI；同时发布带运行时与不带运行时两个版本；旧版 Python GUI 仅保留源码，不再打包）
 Write-Host ""
-Write-Host "[4/6] 构建新版 GUI 程序 RC-GUI.exe (.NET)..." -ForegroundColor Yellow
+Write-Host "[4/6] 构建新版 GUI 程序（带运行时 RC-GUI.exe / 不带运行时 RC-GUI-NoRuntime.exe）..." -ForegroundColor Yellow
 $DotNetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
 if (-not $DotNetCmd) {
     Write-Host "错误：未找到 dotnet，请安装 .NET 10 SDK 后再构建" -ForegroundColor Red
@@ -490,10 +490,9 @@ if (-not (Test-Path -LiteralPath $GuiProject)) {
     exit 1
 }
 
+# ① 带运行时版：自包含单文件发布（win-x64），产物名由 csproj 的 AssemblyName 决定（RC-GUI.exe）
 $DotNetLog = Join-Path $LogDir 'dotnet_publish.log'
-Write-Host "  详细日志：logs\dotnet_publish.log" -ForegroundColor Cyan
-
-# 自包含单文件发布（win-x64），产物名由 csproj 的 AssemblyName 决定（RC-GUI.exe）
+Write-Host "  详细日志（带运行时）：logs\dotnet_publish.log" -ForegroundColor Cyan
 & $DotNetCmd.Source publish $GuiProject `
     -c Release `
     -r win-x64 `
@@ -505,13 +504,13 @@ Write-Host "  详细日志：logs\dotnet_publish.log" -ForegroundColor Cyan
     -p:DebugSymbols=false `
     -o $DistDir *>&1 | Out-File -FilePath $DotNetLog -Encoding utf8
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "错误：新版 GUI 构建失败" -ForegroundColor Red
-    Write-FullLogIfCi -Title '.NET GUI 发布' -LogPath $DotNetLog
+    Write-Host "错误：新版 GUI（带运行时）构建失败" -ForegroundColor Red
+    Write-FullLogIfCi -Title '.NET GUI 发布（带运行时）' -LogPath $DotNetLog
     Pause-IfNeeded
     exit 1
 }
-Write-Host "  GUI 构建完成" -ForegroundColor Green
-Write-ToolLogSummary -Title '.NET GUI 发布' -LogPath $DotNetLog
+Write-Host "  GUI（带运行时）构建完成" -ForegroundColor Green
+Write-ToolLogSummary -Title '.NET GUI 发布（带运行时）' -LogPath $DotNetLog
 
 $BuiltGuiExe = (Join-Path $DistDir 'RC-GUI.exe')
 if (-not (Test-Path -LiteralPath $BuiltGuiExe)) {
@@ -524,6 +523,38 @@ if (-not (Test-Path -LiteralPath (Join-Path $DistDir 'res\languages\en-US.json')
     Pause-IfNeeded
     exit 1
 }
+
+# ② 不带运行时版：框架依赖单文件发布（需要用户自行安装 .NET 10 Desktop Runtime）
+$NoRuntimeBuildDir = Join-Path $InstallerDir 'build\gui-noruntime'
+if (Test-Path -LiteralPath $NoRuntimeBuildDir) { Remove-Item -LiteralPath $NoRuntimeBuildDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $NoRuntimeBuildDir | Out-Null
+$DotNetLogNoRuntime = Join-Path $LogDir 'dotnet_publish_noruntime.log'
+Write-Host "  详细日志（不带运行时）：logs\dotnet_publish_noruntime.log" -ForegroundColor Cyan
+& $DotNetCmd.Source publish $GuiProject `
+    -c Release `
+    -r win-x64 `
+    --self-contained false `
+    -p:PublishSingleFile=true `
+    -p:DebugType=None `
+    -p:DebugSymbols=false `
+    -o $NoRuntimeBuildDir *>&1 | Out-File -FilePath $DotNetLogNoRuntime -Encoding utf8
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "错误：新版 GUI（不带运行时）构建失败" -ForegroundColor Red
+    Write-FullLogIfCi -Title '.NET GUI 发布（不带运行时）' -LogPath $DotNetLogNoRuntime
+    Pause-IfNeeded
+    exit 1
+}
+Write-Host "  GUI（不带运行时）构建完成" -ForegroundColor Green
+Write-ToolLogSummary -Title '.NET GUI 发布（不带运行时）' -LogPath $DotNetLogNoRuntime
+
+$BuiltGuiNoRuntimeSrc = Join-Path $NoRuntimeBuildDir 'RC-GUI.exe'
+if (-not (Test-Path -LiteralPath $BuiltGuiNoRuntimeSrc)) {
+    Write-Host "错误：未找到构建产物 $BuiltGuiNoRuntimeSrc" -ForegroundColor Red
+    Pause-IfNeeded
+    exit 1
+}
+$BuiltGuiNoRuntimeExe = Join-Path $DistDir 'RC-GUI-NoRuntime.exe'
+Copy-Item -LiteralPath $BuiltGuiNoRuntimeSrc -Destination $BuiltGuiNoRuntimeExe -Force
 
 # 构建 C 版托盘（RC-tray.exe）
 Write-Host ""
@@ -619,51 +650,67 @@ if (-not $InnoPath) {
     exit 1
 }
 
-# 生成安装包
+# 生成安装包（两套：默认带运行时版；-NoRuntime 不带运行时版）
 $IssPath = (Join-Path $InstallerDir 'Remote-Controls.iss')
-
-# 创建临时的Inno Setup脚本，包含版本信息
-$TempIssPath = (Join-Path $InstallerDir 'Remote-Controls-temp.iss')
 # 必须显式以 UTF-8 读取：PS 5.1 下 Get-Content -Raw 默认按系统 ANSI(GBK) 解码无 BOM 的 UTF-8 文件，
 # 会把中文破坏成乱码，甚至吞掉相邻的引号字节(0x22)，导致 Inno Setup 报 "Mismatched or misplaced quotes"。
 $IssContent = Get-Content -Path $IssPath -Raw -Encoding UTF8
-$IssContentWithVersion = "#define MyAppVersion `"$FinalVersion`"`r`n" + $IssContent
 $IssEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { 'utf8BOM' } else { 'utf8' }
-Set-Content -Path $TempIssPath -Value $IssContentWithVersion -Encoding $IssEncoding
 
-Write-Host "  生成临时Inno Setup脚本，版本：$FinalVersion" -ForegroundColor Cyan
+$InstallerVariants = @(
+    @{
+        Name      = '带运行时版'
+        GuiSource = 'dist\RC-GUI.exe'
+        Suffix    = ''
+        TempIss   = (Join-Path $InstallerDir 'Remote-Controls-temp.iss')
+        LogName   = 'inno_setup.log'
+    },
+    @{
+        Name      = '不带运行时版'
+        GuiSource = 'dist\RC-GUI-NoRuntime.exe'
+        Suffix    = '-NoRuntime'
+        TempIss   = (Join-Path $InstallerDir 'Remote-Controls-temp-noruntime.iss')
+        LogName   = 'inno_setup_noruntime.log'
+    }
+)
 
-# 若上一次生成的安装包仍被占用（例如被打开/正在运行），iscc.exe 会以 Error 32 失败。
-# 这里提前尝试删除目标输出文件，失败则给出明确提示。
-$ExpectedInstallerExe = Join-Path $InstallerDir ("dist\installer\Remote-Controls-Installer-{0}.exe" -f $FinalVersion)
-if (Test-Path -LiteralPath $ExpectedInstallerExe) {
-    if (-not (Remove-FileWithRetry -Path $ExpectedInstallerExe -Retries 12 -DelayMs 400)) {
-        Write-Host "错误：无法覆盖安装包（文件被占用）：$ExpectedInstallerExe" -ForegroundColor Red
-        Write-Host "请关闭/退出正在运行的安装程序或资源管理器预览后重试。" -ForegroundColor Yellow
+foreach ($variant in $InstallerVariants) {
+    Write-Host ("  生成安装包（{0}）..." -f $variant.Name) -ForegroundColor Cyan
+    $IssPrefix = "#define MyAppVersion `"$FinalVersion`"`r`n" +
+                 "#define GuiSource `"$($variant.GuiSource)`"`r`n" +
+                 "#define InstallerSuffix `"$($variant.Suffix)`"`r`n"
+    Set-Content -Path $variant.TempIss -Value ($IssPrefix + $IssContent) -Encoding $IssEncoding
+
+    # 若上一次生成的安装包仍被占用（例如被打开/正在运行），iscc.exe 会以 Error 32 失败。
+    # 这里提前尝试删除目标输出文件，失败则给出明确提示。
+    $ExpectedInstallerExe = Join-Path $InstallerDir ("dist\installer\Remote-Controls-Installer-{0}{1}.exe" -f $FinalVersion, $variant.Suffix)
+    if (Test-Path -LiteralPath $ExpectedInstallerExe) {
+        if (-not (Remove-FileWithRetry -Path $ExpectedInstallerExe -Retries 12 -DelayMs 400)) {
+            Write-Host "错误：无法覆盖安装包（文件被占用）：$ExpectedInstallerExe" -ForegroundColor Red
+            Write-Host "请关闭/退出正在运行的安装程序或资源管理器预览后重试。" -ForegroundColor Yellow
+            if (Test-Path -LiteralPath $variant.TempIss) { Remove-Item -LiteralPath $variant.TempIss -Force }
+            Pause-IfNeeded
+            exit 1
+        }
+    }
+
+    $InnoLog = Join-Path $LogDir $variant.LogName
+    Write-Host ("  详细日志：logs\{0}" -f $variant.LogName) -ForegroundColor Cyan
+    & $InnoPath $variant.TempIss *>&1 | Out-File -FilePath $InnoLog -Encoding utf8
+    $ExitCode = $LASTEXITCODE
+    Write-ToolLogSummary -Title ("Inno Setup - " + $variant.Name) -LogPath $InnoLog
+
+    if (Test-Path -LiteralPath $variant.TempIss) {
+        Remove-Item -LiteralPath $variant.TempIss -Force
+    }
+
+    if ($ExitCode -ne 0 -or -not (Test-Path -LiteralPath $ExpectedInstallerExe)) {
+        Write-Host ("错误：安装包生成失败（{0}）" -f $variant.Name) -ForegroundColor Red
+        Write-FullLogIfCi -Title ("Inno Setup - " + $variant.Name) -LogPath $InnoLog
         Pause-IfNeeded
         exit 1
     }
-}
-
-$InnoLog = Join-Path $LogDir 'inno_setup.log'
-Write-Host "  详细日志：logs\inno_setup.log" -ForegroundColor Cyan
-& $InnoPath $TempIssPath *>&1 | Out-File -FilePath $InnoLog -Encoding utf8
-$ExitCode = $LASTEXITCODE
-Write-ToolLogSummary -Title 'Inno Setup' -LogPath $InnoLog
-
-# 清理临时文件
-if (Test-Path $TempIssPath) {
-    Remove-Item $TempIssPath -Force
-}
-if (Test-Path $VersionTmpFile) {
-    Remove-Item $VersionTmpFile -Force
-}
-
-if ($ExitCode -ne 0) {
-    Write-Host "错误：安装包生成失败" -ForegroundColor Red
-    Write-FullLogIfCi -Title 'Inno Setup' -LogPath $InnoLog
-    Pause-IfNeeded
-    exit 1
+    Write-Host ("  安装包已生成：{0}" -f (Split-Path -Leaf $ExpectedInstallerExe)) -ForegroundColor Green
 }
 
 # 清理临时版本文件

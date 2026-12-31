@@ -14,7 +14,7 @@ namespace RemoteControls.Gui;
 
 public partial class MainWindow : Window
 {
-    public const string AppVersion = "4.0.1";
+    public const string AppVersion = "4.0.0";
     public static MainWindow? Current { get; private set; }
 
     public AppConfig Config { get; } = new();

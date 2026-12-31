@@ -11,6 +11,14 @@
   #endif
 #endif
 
+; 默认带运行时版；不带运行时版由打包脚本在临时 iss 中覆盖这两项
+#ifndef GuiSource
+  #define GuiSource "dist\RC-GUI.exe"
+#endif
+#ifndef InstallerSuffix
+  #define InstallerSuffix ""
+#endif
+
 [Setup]
 AppId={{A9F7F8E7-8A1F-4C4D-8CF1-6B9E0D0B7A23}}
 AppName=Remote Controls
@@ -22,7 +30,7 @@ DefaultDirName={commonpf}\Remote-Controls
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=dist\installer
-OutputBaseFilename=Remote-Controls-Installer-{#MyAppVersion}
+OutputBaseFilename=Remote-Controls-Installer-{#MyAppVersion}{#InstallerSuffix}
 SetupIconFile=..\res\icon.ico
 Compression=lzma
 SolidCompression=yes
@@ -40,7 +48,8 @@ Name: "autostart_main"; Description: "系统启动时运行主程序（以 SYSTE
 Name: "autostart_tray"; Description: "用户登录时运行托盘（当前用户，最高权限）"; GroupDescription: "自启动"; Flags: unchecked
 
 [Files]
-Source: "dist\RC-GUI.exe"; DestDir: "{app}"; Flags: ignoreversion
+; 安装后统一命名为 RC-GUI.exe（主程序/托盘按此名称启动；不带运行时版源文件为 RC-GUI-NoRuntime.exe）
+Source: "{#GuiSource}"; DestDir: "{app}"; DestName: "RC-GUI.exe"; Flags: ignoreversion
 Source: "dist\RC-main.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\RC-tray.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; 新版 .NET GUI 的语言资源随 dotnet publish 输出在 dist\res\languages

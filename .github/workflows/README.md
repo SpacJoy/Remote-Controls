@@ -45,9 +45,11 @@ git push origin Vx.y.z
 每次构建会生成：
 
 -   `RC-main.exe` - 主程序
--   `RC-GUI.exe` - 图形界面
+-   `RC-GUI.exe` - 图形界面（带运行时版，win-x64 自包含单文件，无需预装 .NET 运行时）
+-   `RC-GUI-NoRuntime.exe` - 图形界面（不带运行时版，框架依赖单文件，需自行安装 .NET 10 Desktop Runtime）
 -   `RC-tray.exe` - 托盘程序
--   `Remote-Controls-Installer-{version}.exe` - 完整安装包
+-   `Remote-Controls-Installer-{version}.exe` - 完整安装包（带运行时版）
+-   `Remote-Controls-Installer-{version}-NoRuntime.exe` - 完整安装包（不带运行时版）
 
 产物在工作流运行时会先生成在仓库目录的：
 

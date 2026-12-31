@@ -361,7 +361,7 @@ jobs:
                     Get-ChildItem -Path "installer/dist" -Recurse | ForEach-Object { echo $_.FullName }
 
                     # 检查关键文件是否存在
-                    $requiredFiles = @("RC-main.exe", "RC-GUI.exe", "RC-tray.exe", "res/languages/en-US.json", "res/languages/template.json")
+                    $requiredFiles = @("RC-main.exe", "RC-GUI.exe", "RC-GUI-NoRuntime.exe", "RC-tray.exe", "res/languages/en-US.json", "res/languages/template.json")
                     $missingFiles = @()
                     foreach ($file in $requiredFiles) {
                       if (!(Test-Path "installer/dist/$file")) {
@@ -673,8 +673,10 @@ jobs:
                   files: |
                       installer/dist/RC-main.exe
                       installer/dist/RC-GUI.exe
+                      installer/dist/RC-GUI-NoRuntime.exe
                       installer/dist/RC-tray.exe
                       installer/dist/installer/Remote-Controls-Installer-${{ needs.prepare.outputs.version }}.exe
+                      installer/dist/installer/Remote-Controls-Installer-${{ needs.prepare.outputs.version }}-NoRuntime.exe
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

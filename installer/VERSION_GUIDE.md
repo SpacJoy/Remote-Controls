@@ -144,9 +144,12 @@ GitHub: {program_info['github_url']}
 - **更新版本信息**：如指定版本参数，由打包脚本内置的 PowerShell 逻辑生成/更新 `version_info.py` 与 `version.txt`，并同步新版 .NET GUI 的 csproj 与窗口显示版本（不再依赖 Python；`update_version.py` 仅作为旧的手动工具保留）
 - **清理旧文件**：删除 `installer/dist` 和 `installer/build`
 - **构建 C 主程序**：运行 `build_main.ps1` 输出 `bin/RC-main.exe`，并复制到 `installer/dist/`
-- **构建 GUI 程序**：使用 .NET 10 SDK 发布 `src/dotnet/RC-GUI/RC-GUI.csproj`（win-x64 自包含单文件），输出 `installer/dist/RC-GUI.exe` 与 `installer/dist/res/languages/` 语言资源（旧版 Python GUI 不再打包）
+- **构建 GUI 程序**：使用 .NET 10 SDK 发布 `src/dotnet/RC-GUI/RC-GUI.csproj` 两个版本（旧版 Python GUI 不再打包）：
+  - 带运行时版：win-x64 自包含单文件，输出 `installer/dist/RC-GUI.exe`
+  - 不带运行时版：win-x64 框架依赖单文件（需用户自行安装 .NET 10 Desktop Runtime），输出 `installer/dist/RC-GUI-NoRuntime.exe`
+  - 语言资源输出到 `installer/dist/res/languages/`
 - **构建 C 托盘程序**：运行 `build_tray.ps1` 输出 `bin/RC-tray.exe`，并复制到 `installer/dist/`
-- **生成安装包**：使用 Inno Setup 6（通过临时脚本注入版本号）
+- **生成安装包**：使用 Inno Setup 6（通过临时脚本注入版本号、GUI 源文件与安装包后缀），同时生成带运行时版 `Remote-Controls-Installer-{version}.exe` 和不带运行时版 `Remote-Controls-Installer-{version}-NoRuntime.exe`
 
 ## 安装包版本
 

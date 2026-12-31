@@ -495,7 +495,7 @@ RC-tray.exe  ← tray.c, language, log_messages, rc_utils,
 ```
 
 **产物：**
-- 独立程序：`installer/dist/*.exe`（`RC-main.exe` / `RC-tray.exe` / `RC-GUI.exe`）
+- 独立程序：`installer/dist/*.exe`（`RC-main.exe` / `RC-tray.exe` / `RC-GUI.exe`（带运行时版）/ `RC-GUI-NoRuntime.exe`（不带运行时版））
 - 安装包：`installer/dist/installer/Remote-Controls-Installer-*.exe`
 - 构建日志：`logs/`（如 `build_main.log`）
 
@@ -505,7 +505,7 @@ RC-tray.exe  ← tray.c, language, log_messages, rc_utils,
 | --- | --- | --- |
 | [build_main.ps1](file:///d:/Code/Python/Remote-Controls/build_main.ps1) | `bin/RC-main.exe` | `windres` 编译 `main.rc` → `gcc` 编译各 `.c` → 链接（`-mwindows -municode`，Paho 静态链接 + OpenSSL 静态）。版本宏 `-DRC_MAIN_VERSION=Vx.y.z` 经 stringize 转字符串。 |
 | [build_tray.ps1](file:///d:/Code/Python/Remote-Controls/build_tray.ps1) | `bin/RC-tray.exe` | `windres` 编译 `tray_unified.rc` → `gcc` 编译 → 链接。版本宏 `-DRC_TRAY_VERSION=Vx.y.z`。 |
-| [src/dotnet/RC-GUI](file:///d:/Code/Python/Remote-Controls/src/dotnet/RC-GUI/RC-GUI.csproj) | `RC-GUI.exe` | `dotnet publish RC-GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o installer/dist`（由 [build_installer.ps1](file:///d:/Code/Python/Remote-Controls/installer/build_installer.ps1) 调用） |
+| [src/dotnet/RC-GUI](file:///d:/Code/Python/Remote-Controls/src/dotnet/RC-GUI/RC-GUI.csproj) | `RC-GUI.exe`（带运行时）/ `RC-GUI-NoRuntime.exe`（不带运行时） | `dotnet publish RC-GUI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o installer/dist` 输出 `RC-GUI.exe`；再用 `--self-contained false -p:PublishSingleFile=true` 输出框架依赖版并改名为 `RC-GUI-NoRuntime.exe`（由 [build_installer.ps1](file:///d:/Code/Python/Remote-Controls/installer/build_installer.ps1) 调用） |
 | [installer/build_installer.ps1](file:///d:/Code/Python/Remote-Controls/installer/build_installer.ps1) | 安装包 | 调用上述构建 + Inno Setup（`Remote-Controls.iss`）+ 版本注入（`update_version.py`） |
 
 ### 9.4 运行
@@ -538,7 +538,7 @@ RC-tray.exe  ← tray.c, language, log_messages, rc_utils,
 2. 配置 MSYS2/MinGW 与 Paho MQTT C 环境。
 3. 安装 Inno Setup 6 与 .NET 10 SDK，打包脚本内用 PowerShell 同步版本号（不再依赖 Python）。
 4. 编译 C 主程序与托盘（`build_main.ps1` / `build_tray.ps1`）。
-5. .NET SDK 发布新版 WPF GUI（`RC-GUI.exe`）。
+5. .NET SDK 发布新版 WPF GUI 的两个版本（带运行时 `RC-GUI.exe` / 不带运行时 `RC-GUI-NoRuntime.exe`）。
 6. Inno Setup 生成安装包。
 7. 自动创建 GitHub Release / Pre-release 并上传产物。
 
